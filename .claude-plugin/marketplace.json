@@ -1,0 +1,15 @@
+{
+  "name": "trailerlock",
+  "description": "Policy-as-code for commit-message trailers",
+  "owner": {
+    "name": "yashraghav25",
+    "url": "https://github.com/yashraghav25"
+  },
+  "plugins": [
+    {
+      "name": "trailerlock",
+      "source": "./",
+      "description": "Keep Co-Authored-By, Claude-Session and other unwanted trailers out of commit messages, locally and in CI."
+    }
+  ]
+}

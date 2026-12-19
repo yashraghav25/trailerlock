@@ -1,4 +1,4 @@
-name: Commit Trailer Guard
+name: trailerlock
 description: Enforce the repository's .trailer-guard policy on every commit in a pull request or push.
 branding:
   icon: shield

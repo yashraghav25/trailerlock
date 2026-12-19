@@ -32,7 +32,7 @@ while [ $# -gt 2 ]; do
         --policy-rev) policy_rev=$2; shift 2 ;;
         --policy) policy_file=$2; shift 2 ;;
         --block)
-            case $2 in *[!A-Za-z0-9*-]* | "")
+            case $2 in "" | *" "* | *"	"*)
                 printf 'check-range: invalid --block pattern: %s\n' "$2" >&2; exit 2 ;;
             esac
             block_args="$block_args --block $2"; shift 2 ;;

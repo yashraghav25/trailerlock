@@ -11,10 +11,12 @@
 	blocked = Claude-Session
 	blocked = Generated-By
 
-	# ...except the ones the project relies on.
+	# ...except the ones the project relies on, and human co-authors from the
+	# team's own domain.
 	allowed = Signed-off-by
 	allowed = Reviewed-by
 	allowed = Acked-by
+	allowed = Co-Authored-By:*@example.org*
 
 	# Commits created by the merge bot carry this marker and are exempt.
 	ignore = Merge-Generated-By

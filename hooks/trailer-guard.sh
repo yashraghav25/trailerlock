@@ -1,5 +1,5 @@
 #!/bin/sh
-# commit-trailer-guard: policy-driven check of commit-message trailers.
+# trailerlock: policy-driven check of commit-message trailers.
 #
 # Rejects (or strips) trailer lines whose names match the policy's blocked
 # patterns. This one script is the only interpreter of the policy: the git
@@ -30,7 +30,11 @@ die() {
 usage() {
     cat <<'EOF'
 Usage: trailer-guard.sh [options] COMMIT_MSG_FILE
+       trailer-guard.sh [options] --fix COMMIT_MSG_FILE
        trailer-guard.sh [options] --validate
+
+COMMIT_MSG_FILE may be '-' to read the message from stdin. Without --fix that
+only checks it (like --ci); with --fix the cleaned message goes to stdout.
 
 Where the policy comes from (first match wins):
   --policy FILE        this policy file
@@ -43,7 +47,9 @@ Where the policy comes from (first match wins):
 
 Options:
   --validate           check the policy and print it in .trailer-guard syntax
-  --ci                 check only: never modify the message (mode=strip acts
+  --fix                remove the blocked trailer lines, whatever the mode,
+                       without prompting (for scripts and AI agents)
+  --ci                check only: never modify the message (mode=strip acts
                        as reject)
   --block PATTERN      legacy: block a trailer name ('*' is a wildcard);
                        repeatable, replaces the defaults
@@ -53,7 +59,8 @@ Options:
 Interactive repair (reject mode, at a terminal): instead of only rejecting,
 offer to remove the blocked trailers, edit the message, or abort. Controlled by
 TRAILER_GUARD_INTERACTIVE or git config trailerguard.interactive:
-auto (default: only when stderr is a terminal), true, false.
+auto (default: only when stderr is a terminal, and never under CI or
+Claude Code), true, false.
 
 Exit status: 0 allowed, 1 blocked, 2 usage or policy error.
 EOF
@@ -65,15 +72,24 @@ opt_policy=""
 opt_policy_rev=""
 opt_validate=0
 opt_ci=0
+opt_fix=0
 legacy_flags=0
 legacy_blocked=""
 legacy_mode=""
 msg_file=""
 
-check_pattern() {   # $1 = where it came from, $2 = pattern
-    case $2 in
+check_pattern() {   # $1 = where it came from, $2 = pattern: NAME or NAME:VALUE
+    case ${2%%:*} in
         "" | *[!A-Za-z0-9*-]*)
-            die "$1: invalid pattern '$2' (use letters, digits, '-' and '*')" ;;
+            die "$1: invalid pattern '$2' (names use letters, digits, '-' and '*')" ;;
+    esac
+    case $2 in
+        *:*)
+            # No blanks: lists are space-separated all the way into awk.
+            pattern_value=${2#*:}
+            [ -n "$pattern_value" ] &&
+                [ -z "$(printf '%s' "$pattern_value" | tr -d 'A-Za-z0-9.@_+<>:/=*-')" ] ||
+                die "$1: invalid value in pattern '$2' (values use letters, digits, '*' and . @ _ + < > : / = -; write '*' for a space)" ;;
     esac
 }
 
@@ -89,6 +105,7 @@ while [ $# -gt 0 ]; do
         --policy-rev=*) opt_policy_rev=${1#*=} ;;
         --validate) opt_validate=1 ;;
         --ci) opt_ci=1 ;;
+        --fix) opt_fix=1 ;;
         --verbatim) ;;   # 1.0 option, no longer needed: kept so old callers work
         --block)
             need_value "$@"
@@ -101,6 +118,7 @@ while [ $# -gt 0 ]; do
         --reject) legacy_mode=reject; legacy_flags=1 ;;
         -h | --help) usage; exit 0 ;;
         --) shift; break ;;
+        -) msg_file=- ;;
         -*) die "unknown option: $1 (see --help)" ;;
         *) msg_file=$1 ;;
     esac
@@ -260,7 +278,8 @@ print_policy() {
 # below a `git commit -v` scissors line (' ', '+', '-' prefixes) never match,
 # and neither do comment lines.
 #
-# For each trailer line, by name:
+# A pattern NAME matches by trailer name; NAME:VALUE also needs the value (the
+# text after ':', trimmed) to match. For each trailer line:
 #   matches an ignore pattern   -> the whole message is exempt
 #   matches an allowed pattern  -> fine (allowed wins over blocked)
 #   matches a blocked pattern   -> violation
@@ -273,23 +292,42 @@ scan() {
     [ "$P_CASE" = true ] && cs=1
     awk -v blocked="$P_BLOCKED" -v allowed="$P_ALLOWED" -v ignore="$P_IGNORE" \
         -v cs="$cs" -v mode="$1" '
-    function compile(list, orig, re,    n, i, p) {
+    # Built character by character, with "." and "+" as bracket expressions,
+    # because awk implementations disagree on backslashes in gsub replacements.
+    function glob(p, star,    r, i, c) {
+        r = ""
+        for (i = 1; i <= length(p); i++) {
+            c = substr(p, i, 1)
+            if (c == "*") r = r star
+            else if (c == "." || c == "+") r = r "[" c "]"
+            else r = r c
+        }
+        return "^" r "$"
+    }
+    function compile(list, orig, nre, vre,    n, i, p, c) {
         n = split(list, orig, " ")
         for (i = 1; i <= n; i++) {
             p = cs ? orig[i] : tolower(orig[i])
-            gsub(/\*/, "[A-Za-z0-9-]*", p)
-            re[i] = "^" p "$"
+            c = index(p, ":")
+            if (c) {
+                nre[i] = glob(substr(p, 1, c - 1), "[A-Za-z0-9-]*")
+                vre[i] = glob(substr(p, c + 1), ".*")
+            } else {
+                nre[i] = glob(p, "[A-Za-z0-9-]*")
+                vre[i] = ""
+            }
         }
         return n
     }
-    function first_match(key, re, n,    i) {
-        for (i = 1; i <= n; i++) if (key ~ re[i]) return i
+    function first_match(key, val, nre, vre, n,    i) {
+        for (i = 1; i <= n; i++)
+            if (key ~ nre[i] && (vre[i] == "" || val ~ vre[i])) return i
         return 0
     }
     BEGIN {
-        nb = compile(blocked, b_orig, b_re)
-        na = compile(allowed, a_orig, a_re)
-        ni = compile(ignore, i_orig, i_re)
+        nb = compile(blocked, b_orig, b_nre, b_vre)
+        na = compile(allowed, a_orig, a_nre, a_vre)
+        ni = compile(ignore, i_orig, i_nre, i_vre)
         exempt = ""
     }
     {
@@ -297,10 +335,14 @@ scan() {
         if (match($0, /^[A-Za-z0-9][A-Za-z0-9-]*[ \t]*:/)) {
             name = substr($0, 1, RLENGTH - 1)
             sub(/[ \t]+$/, "", name)
-            key = cs ? name : tolower(name)
-            if (exempt == "" && first_match(key, i_re, ni)) exempt = name
-            if (!first_match(key, a_re, na)) {
-                k = first_match(key, b_re, nb)
+            val = substr($0, RLENGTH + 1)
+            sub(/^[ \t]+/, "", val)
+            sub(/[ \t\r]+$/, "", val)
+            key = name
+            if (!cs) { key = tolower(key); val = tolower(val) }
+            if (exempt == "" && first_match(key, val, i_nre, i_vre, ni)) exempt = name
+            if (!first_match(key, val, a_nre, a_vre, na)) {
+                k = first_match(key, val, b_nre, b_vre, nb)
                 if (k) hit[NR] = b_orig[k]
             }
         }
@@ -339,7 +381,9 @@ want_interactive() {
     case $(printf '%s' "$setting" | tr '[:upper:]' '[:lower:]') in
         0 | false | no | off | never) return 1 ;;
         1 | true | yes | on | always) ;;
-        *) [ -t 2 ] || return 1 ;;   # auto (or unrecognised): only for a person at a terminal
+        # CI runners and AI agents can run git in a pseudo-terminal where
+        # nobody will ever answer the menu.
+        *) [ -t 2 ] && [ -z "${CI-}" ] && [ -z "${CLAUDECODE-}" ] || return 1 ;;
     esac
     # Probe in subshells: in a POSIX shell (dash, bash --posix) a failed
     # redirection on a special built-in such as ':' or 'exec' exits the whole
@@ -443,7 +487,24 @@ if [ "$opt_validate" -eq 1 ]; then
 fi
 
 [ -n "$msg_file" ] || { usage >&2; exit 2; }
+
+from_stdin=0
+if [ "$msg_file" = - ]; then
+    from_stdin=1
+    msg_file=$(mktemp) || die "cannot create a temporary file"
+    trap 'rm -f "$msg_file"' EXIT
+    cat > "$msg_file"
+    [ "$opt_fix" -eq 1 ] || opt_ci=1
+fi
 [ -f "$msg_file" ] || die "commit message file not found: $msg_file"
+
+if [ "$opt_fix" -eq 1 ]; then
+    if strip_message; then
+        printf '%s: removed blocked trailer line(s).\n' "$PROG" >&2
+    fi
+    [ "$from_stdin" -eq 0 ] || cat "$msg_file"
+    exit 0
+fi
 
 if [ "$P_MODE" = strip ] && [ "$opt_ci" -eq 0 ]; then
     if strip_message; then
@@ -474,6 +535,8 @@ fi
     if [ "$opt_ci" -eq 0 ]; then
         printf 'Remove those lines and commit again. To reuse your message:\n'
         printf '    git commit -e -F "$(git rev-parse --git-dir)/COMMIT_EDITMSG"\n'
+        printf 'Without an editor (scripts, AI agents):\n'
+        printf '    sh "%s" --fix "$(git rev-parse --git-dir)/COMMIT_EDITMSG" && git commit -F "$(git rev-parse --git-dir)/COMMIT_EDITMSG"\n' "$0"
     fi
 } >&2
 exit 1
