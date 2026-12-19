@@ -284,9 +284,9 @@ Then ask Claude to "set up trailerlock in this repo", or run
 The plugin is skills only: two Markdown files, a manifest and the logo, in
 [`plugin/`](plugin/). It has no hooks and ships no scripts, so the Claude
 plugin directory can list it. The git hook comes from this repository: the
-setup skill installs it through pre-commit, or downloads the release tag and
-runs `install.sh`, after you agree. The installed hook is a copy and keeps
-working without the plugin.
+setup skill installs it through pre-commit, or points you to the
+[installer instructions](#2-installer-script-no-extra-tools). The installed
+hook is a copy and keeps working without the plugin.
 
 Other agents that read the Agent Skills format can use the same
 [`plugin/skills/`](plugin/skills/) folder.
@@ -299,7 +299,7 @@ installs something before it runs it.
 
 | When | What runs | What it reads | What it writes |
 |---|---|---|---|
-| You ask Claude to set up trailerlock, or run `/trailerlock:setup` | The steps in [`plugin/skills/setup/SKILL.md`](plugin/skills/setup/SKILL.md). Network: either pre-commit fetches this repository at the pinned tag, or `git clone` downloads the release tag into a temporary folder, which is deleted after `install.sh` runs. | The repository's existing hooks, policy, instruction files and git config | `.trailer-guard`, the hook in `.git/hooks/` (an existing `commit-msg` hook is kept as `commit-msg.local`), and optionally `.pre-commit-config.yaml`, `.github/workflows/trailerlock.yml` and a section in `AGENTS.md` or `CLAUDE.md`. Only if you choose: `~/.config/commit-trailer-guard/hooks` plus a global `core.hooksPath`, and the `attribution` keys in `.claude/settings.json` or `~/.claude/settings.json` |
+| You ask Claude to set up trailerlock, or run `/trailerlock:setup` | The steps in [`plugin/skills/setup/SKILL.md`](plugin/skills/setup/SKILL.md). Network: only in pre-commit repositories, where pre-commit fetches this repository at the pinned tag. Otherwise you install the hook yourself with the installer. | The repository's existing hooks, policy, instruction files and git config | `.trailer-guard`, the hook in `.git/hooks/` (an existing `commit-msg` hook is kept as `commit-msg.local`), and optionally `.pre-commit-config.yaml`, `.github/workflows/trailerlock.yml` and a section in `AGENTS.md` or `CLAUDE.md`. Only if you choose: `~/.config/commit-trailer-guard/hooks` plus a global `core.hooksPath`, and the `attribution` keys in `.claude/settings.json` or `~/.claude/settings.json` |
 | Claude commits in a guarded repository | `git config --file .trailer-guard --list`, and the installed hook's draft check or `--fix` | The policy and the commit message | Only `--fix`, which removes blocked lines from the saved message (`.git/COMMIT_EDITMSG`) |
 | Every `git commit`, once the hook is installed | `hooks/trailer-guard.sh`, as installed | The commit message file, `.trailer-guard`, git config; `/dev/tty` only for the repair menu | The commit message, only in `strip` mode or when you pick a repair option |
 

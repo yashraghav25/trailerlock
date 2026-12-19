@@ -21,7 +21,7 @@ This plugin helps Claude set trailerlock up and commit within its rules.
 
 The plugin is two Markdown skills. It has no hooks and runs nothing on its own. It collects no data and sends nothing anywhere.
 
-During setup, and only after you agree, Claude installs the git hook from the trailerlock repository at a fixed release tag. It does that in one of two ways. In a repository that uses the pre-commit framework, pre-commit downloads the hook itself. Otherwise, Claude downloads the release into a temporary folder, runs its installer, and deletes the folder. Setup writes `.trailer-guard`, the hook in `.git/hooks/`, and, if you choose, the CI workflow, an instructions section and Claude Code's attribution settings. Every command is shown to you before it runs.
+The plugin downloads nothing. The git hook comes from the trailerlock repository at a fixed release tag. In a repository that uses the pre-commit framework, Claude adds trailerlock to its config and pre-commit downloads the hook. Otherwise, Claude points you to the installer instructions in the trailerlock README, and you install the hook yourself. Setup writes `.trailer-guard` and, if you choose, the CI workflow, an instructions section and Claude Code's attribution settings. Every command is shown to you before it runs.
 
 ## More
 

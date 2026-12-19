@@ -57,14 +57,7 @@ Pick one route.
     - id: trailer-guard
 ```
 
-**Other repositories.** With the user's OK, download the release into a temporary folder, run its installer, then delete the folder. The installer copies the hook into the repository, so the download isn't needed afterwards:
-
-```sh
-git clone --quiet --depth 1 --branch v1.4.0 https://github.com/yashraghav25/trailerlock <temporary folder>/trailerlock
-sh <temporary folder>/trailerlock/install.sh --repo .
-```
-
-For every repository on this machine, only if the user chose that, run the installer with `--global` instead of `--repo .`. It refuses to replace an existing global `core.hooksPath`. Don't pass `--force` without the user's OK.
+**Other repositories.** Point the user to the "Installer script" instructions in the trailerlock README, https://github.com/yashraghav25/trailerlock#2-installer-script-no-extra-tools, and ask them to install the `v1.4.0` release with the installer's `--repo` option for this repository. If they chose every repository on this machine, the README's `--global` option does that. It refuses to replace an existing global `core.hooksPath`, and `--force` overrides that only if the user wants it. Wait until they say it's installed, then continue.
 
 `.git/hooks` isn't shared through git, so each teammate installs the hook on their own machine, or gets it through pre-commit. The CI check covers everyone.
 
