@@ -11,5 +11,6 @@
   "repository": "https://github.com/yashraghav25/trailerlock",
   "license": "MIT",
   "icon": "./logo.svg",
+  "privacyPolicyUrl": "https://github.com/yashraghav25/trailerlock/blob/main/plugin/README.md#privacy",
   "keywords": ["git", "commit", "commit-msg", "hooks", "trailers", "co-authored-by", "policy-as-code"]
 }
