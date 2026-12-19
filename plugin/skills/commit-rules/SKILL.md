@@ -8,16 +8,14 @@ user-invocable: false
 
 The repository forbids some trailer lines (`Name: value` lines such as `Co-Authored-By: ...`) in commit messages. A commit-msg hook rejects them on this machine, and CI rejects them on pull requests, so a commit that skips the hook still fails later.
 
-The guard is `${CLAUDE_PLUGIN_ROOT}/hooks/trailer-guard.sh`. If that path doesn't exist, use `.git/hooks/trailer-guard.sh` instead.
-
 ## Before committing
 
-1. Read the policy: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/trailer-guard.sh" --validate`. `blocked` lists the forbidden trailer names (`*` is a wildcard), and `allowed` lists exceptions.
+1. Read the policy: `git config --file .trailer-guard --list`. `policy.blocked` lists the forbidden trailers and `policy.allowed` lists exceptions. A pattern is a trailer name (`*` is a wildcard), or `name:value` to match only some values. Names compare case-insensitively unless `policy.casesensitive` is true.
 2. Write the message without any blocked trailer. That includes attribution trailers you would otherwise add, such as `Co-Authored-By`: the repository's policy decides which trailers its commits may carry.
-3. To check a draft before committing, pipe it in:
+3. If the guard is installed at `.git/hooks/trailer-guard.sh`, you can check a draft before committing by piping the message into it with `-` as the file name:
 
    ```sh
-   printf '%s\n' "$MESSAGE" | sh "${CLAUDE_PLUGIN_ROOT}/hooks/trailer-guard.sh" -
+   printf 'Subject\n\nBody\n' | sh .git/hooks/trailer-guard.sh -
    ```
 
    Exit 0 means it passes. Exit 1 lists the offending lines.
@@ -27,10 +25,10 @@ The guard is `${CLAUDE_PLUGIN_ROOT}/hooks/trailer-guard.sh`. If that path doesn'
 Only the commit was refused. The staged changes are still staged. Fix the message and commit again, either way:
 
 - Run the same `git commit` command again without the listed lines.
-- Or clean the saved message and commit it, adding back any flags the first attempt used (`-a`, `--amend`, `--allow-empty`):
+- Or, when the guard is at `.git/hooks/trailer-guard.sh`, clean the saved message and commit it, adding back any flags the first attempt used (`-a`, `--amend`, `--allow-empty`):
 
   ```sh
-  sh "${CLAUDE_PLUGIN_ROOT}/hooks/trailer-guard.sh" --fix "$(git rev-parse --git-dir)/COMMIT_EDITMSG" && git commit -F "$(git rev-parse --git-dir)/COMMIT_EDITMSG"
+  sh .git/hooks/trailer-guard.sh --fix "$(git rev-parse --git-dir)/COMMIT_EDITMSG" && git commit -F "$(git rev-parse --git-dir)/COMMIT_EDITMSG"
   ```
 
 ## Never, without the user's explicit OK

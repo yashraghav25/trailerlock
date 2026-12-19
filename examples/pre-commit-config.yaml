@@ -5,6 +5,6 @@
 # args:, so that this hook and CI enforce exactly the same policy.
 repos:
   - repo: https://github.com/yashraghav25/trailerlock
-    rev: v1.3.0
+    rev: v1.4.0
     hooks:
       - id: trailer-guard
