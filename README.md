@@ -1,6 +1,8 @@
-<p align="center">
-  <img src="assets/logo.svg" width="112" alt="trailerlock logo: a padlock whose keyhole is a git commit">
-</p>
+<div align="center">
+
+![trailerlock logo: a padlock whose keyhole is a git commit](assets/logo.svg)
+
+</div>
 
 <h1 align="center">trailerlock</h1>
 
@@ -285,6 +287,19 @@ installed git hook is a copy and keeps working without the plugin.
 
 Both skills are plain `SKILL.md` files in [`skills/`](skills/). Other agents
 that read the Agent Skills format can use the same folder.
+
+### What the plugin runs, reads and writes
+
+The plugin makes no network requests, collects no data, and sends nothing
+anywhere. Everything it runs is readable POSIX shell in this repository; it
+installs no packages and ships no compiled code.
+
+| When | What runs | What it reads | What it writes |
+|---|---|---|---|
+| Start of every Claude Code session | `scripts/session-context.sh` | The session's git repository: `git rev-parse`, and `.trailer-guard` through `hooks/trailer-guard.sh --validate` | Nothing. In a repository with a `.trailer-guard` file it prints the blocked trailer names into Claude's context. Elsewhere it prints nothing. |
+| You ask Claude to set up trailerlock, or run `/trailerlock:setup` | The commands in [`skills/setup/SKILL.md`](skills/setup/SKILL.md), each shown to you for approval | The repository's existing hooks, policy and git config | `.trailer-guard`, the hook in `.git/hooks/` (an existing `commit-msg` hook is kept as `commit-msg.local`), and optionally `.pre-commit-config.yaml` and `.github/workflows/trailerlock.yml`. Only if you choose: `~/.config/commit-trailer-guard/hooks` plus a global `core.hooksPath`, and the `attribution` keys in `.claude/settings.json` or `~/.claude/settings.json` |
+| Claude commits in a guarded repository | `hooks/trailer-guard.sh --validate`, a draft check on stdin, or `--fix` | The policy and the commit message | Only `--fix`, which removes blocked lines from the saved message (`.git/COMMIT_EDITMSG`) |
+| Every `git commit`, once the hook is installed | `hooks/trailer-guard.sh` | The commit message file, `.trailer-guard`, git config; `/dev/tty` only for the repair menu | The commit message, only in `strip` mode or when you pick a repair option |
 
 ### Any other agent
 

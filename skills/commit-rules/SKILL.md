@@ -1,6 +1,6 @@
 ---
 name: commit-rules
-description: Rules for committing in a git repository that uses trailerlock, which you can tell by a .trailer-guard file at the repository root or a git commit that failed with "trailer-guard: commit rejected". Use before writing a commit message in such a repository, and whenever trailer-guard rejects or aborts a commit.
+description: "Rules for committing in a git repository that uses trailerlock, which you can tell by a .trailer-guard file at the repository root or a git commit that failed with 'trailer-guard: commit rejected'. Use before writing a commit message in such a repository, and whenever trailer-guard rejects or aborts a commit."
 user-invocable: false
 ---
 

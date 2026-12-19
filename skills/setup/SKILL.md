@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up trailerlock in a git repository so commit messages can't carry unwanted trailers such as Co-Authored-By, Claude-Session or Generated-By. Writes a .trailer-guard policy, installs the commit-msg hook, adds the GitHub Actions check, and can stop Claude Code adding its own Co-Authored-By trailer. Use when the user asks to block, forbid, strip or police commit trailers or AI attribution lines, or to set up or change trailer-guard.
+description: "Set up trailerlock in a git repository so commit messages can't carry unwanted trailers such as Co-Authored-By, Claude-Session or Generated-By. Writes a .trailer-guard policy, installs the commit-msg hook, adds the GitHub Actions check, and can stop Claude Code adding its own Co-Authored-By trailer. Use when the user asks to block, forbid, strip or police commit trailers or AI attribution lines, or to set up or change trailer-guard."
 ---
 
 # Set up trailerlock
@@ -12,7 +12,7 @@ The scripts ship with this plugin:
 - Examples: `${CLAUDE_PLUGIN_ROOT}/examples/`
 - Full reference: `${CLAUDE_PLUGIN_ROOT}/README.md`
 
-If those paths don't exist (this skill was copied without its plugin), ask the user before cloning https://github.com/yashraghav25/trailerlock into a temporary folder, then use the same files from there.
+If those paths don't exist, this skill was copied without its plugin. Stop and tell the user to install the trailerlock plugin, which includes these files.
 
 Run every script with `sh`, from the repository root. That works on Linux, macOS and Windows (Git Bash).
 
