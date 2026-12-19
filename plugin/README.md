@@ -23,6 +23,15 @@ The plugin is two Markdown skills. It has no hooks and runs nothing on its own. 
 
 The plugin downloads nothing. The git hook comes from the trailerlock repository at a fixed release tag. In a repository that uses the pre-commit framework, Claude adds trailerlock to its config and pre-commit downloads the hook. Otherwise, Claude points you to the installer instructions in the trailerlock README, and you install the hook yourself. Setup writes `.trailer-guard` and, if you choose, the CI workflow, an instructions section and Claude Code's attribution settings. Every command is shown to you before it runs.
 
+## Privacy
+
+trailerlock has no server or account, and it collects, stores and sends no data.
+
+- **What it reads:** commit messages, your repository's `.trailer-guard` policy and git configuration, all on your own machine. Commit messages can contain names and email addresses, for example in a `Co-Authored-By:` line. trailerlock reads them only to compare trailer lines against the policy.
+- **What it keeps:** nothing. It keeps no log, history or copy of what it reads.
+- **What it sends:** nothing. It contacts no service, and has no analytics or telemetry. The only network access during setup is pre-commit downloading the hook from GitHub, in repositories that use pre-commit.
+- **What it changes:** only the files listed in the section above, and only the ones you agree to during setup. With the hook installed, a commit message is edited only when you choose a repair option, use `strip` mode, or ask for `--fix`.
+
 ## More
 
 Documentation, the policy format and the source of the git hook are in the trailerlock repository: https://github.com/yashraghav25/trailerlock
