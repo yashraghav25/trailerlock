@@ -1,6 +1,7 @@
-# Shell scripts must keep LF endings, even on Windows checkouts with core.autocrlf=true,
-# or sh fails on the stray carriage returns.
+# These keep LF endings even on Windows checkouts with core.autocrlf=true:
+# sh fails on stray carriage returns, and the Claude plugin directory rejects
+# any line-ending rule other than eol=lf. PowerShell runs LF scripts fine.
 *.sh   text eol=lf
 *.yml  text eol=lf
 *.yaml text eol=lf
-*.ps1  text eol=crlf
+*.ps1  text eol=lf

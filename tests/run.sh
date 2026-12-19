@@ -4,7 +4,7 @@
 
 set -u
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(dirname "$(cd "$(dirname "$0")" && pwd)")
 GUARD="$ROOT/hooks/trailer-guard.sh"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -542,6 +542,7 @@ done
 
 echo "Claude Code session-start note"
 CTX="$ROOT/scripts/session-context.sh"
+export CLAUDE_PLUGIN_ROOT="$ROOT"
 new_repo
 cd "$WORK/repo" || exit 1
 expect 0 "no policy file: exits 0" -- env CLAUDE_PROJECT_DIR="$WORK/repo" sh "$CTX"
@@ -564,6 +565,8 @@ grep -q 'To see which values' "$WORK/out" && ok "note points to --validate for t
 grep -q '<system>\|example.org' "$WORK/out" && no "value text is not echoed into the note" || ok "value text is not echoed into the note"
 expect 0 "outside a repository: exits 0 silently" -- env CLAUDE_PROJECT_DIR="$WORK/home" sh "$CTX"
 [ ! -s "$WORK/out" ] && ok "outside a repository: prints nothing" || no "outside a repository: prints nothing"
+expect 0 "without CLAUDE_PLUGIN_ROOT: exits 0" -- env -u CLAUDE_PLUGIN_ROOT CLAUDE_PROJECT_DIR="$WORK/repo" sh "$CTX"
+[ ! -s "$WORK/out" ] && ok "without CLAUDE_PLUGIN_ROOT: prints nothing" || no "without CLAUDE_PLUGIN_ROOT: prints nothing"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

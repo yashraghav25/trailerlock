@@ -4,8 +4,8 @@
 
 set -f
 
-root=$(cd "$(dirname "$0")/.." && pwd) || exit 0
-guard="$root/hooks/trailer-guard.sh"
+[ -n "${CLAUDE_PLUGIN_ROOT-}" ] || exit 0
+guard="${CLAUDE_PLUGIN_ROOT}/hooks/trailer-guard.sh"
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 [ -f "$top/.trailer-guard" ] || exit 0
