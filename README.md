@@ -1,4 +1,12 @@
-# commit-trailer-guard
+<p align="center">
+  <img src="assets/logo.svg" width="112" alt="trailerlock logo: a padlock whose keyhole is a git commit">
+</p>
+
+<h1 align="center">trailerlock</h1>
+
+<p align="center">
+  <strong><code>CLAUDE.md</code> asks Claude nicely. trailerlock enforces it, for everyone and every tool.</strong>
+</p>
 
 Policy-as-code for commit-message trailers. A repository declares which
 trailer lines (`Co-Authored-By:`, `Claude-Session:`, `Generated-By:`, ...) it
@@ -16,13 +24,62 @@ trailer-guard: commit rejected, the message contains blocked trailer line(s):
 Policy: .trailer-guard (repository)
 Remove those lines and commit again. To reuse your message:
     git commit -e -F "$(git rev-parse --git-dir)/COMMIT_EDITMSG"
+Without an editor (scripts, AI agents):
+    sh ".git/hooks/trailer-guard.sh" --fix "$(git rev-parse --git-dir)/COMMIT_EDITMSG" && git commit -F "$(git rev-parse --git-dir)/COMMIT_EDITMSG"
 ```
 
 - At a terminal, it offers to **fix the message for you** instead of only
   rejecting it (see [Interactive repair](#interactive-repair)).
+- **Built for AI coding agents:** a Claude Code plugin sets it up for you and
+  teaches Claude to commit within the policy, and other agents get a
+  paste-in `AGENTS.md` section (see [Use with AI coding agents](#use-with-ai-coding-agents)).
 - Plain POSIX `sh` + `awk` + `git`: runs on Linux, macOS and Windows (Git for
   Windows ships `sh`). No runtime to install.
 - Without a policy file it blocks `Co-Authored-By` and `Claude-Session`, as in 1.0.
+
+## Why not just a line in CLAUDE.md?
+
+If you work alone, only use Claude Code, and just want it to stop, you may
+not need trailerlock. Set this in `~/.claude/settings.json` and you're done:
+
+```json
+{ "attribution": { "commit": "", "sessionUrl": false } }
+```
+
+trailerlock is for when "most of the time" isn't good enough.
+
+**A `CLAUDE.md` line is a request, not a rule.**
+
+- Claude Code's own instructions tell Claude to add the trailer. Your line
+  competes with them, and Claude usually, but not always, follows yours.
+- It does slip through. [anthropics/claude-code#45137](https://github.com/anthropics/claude-code/issues/45137)
+  reports the trailer appearing with attribution turned off. In
+  [feffef/terrarium#1652](https://github.com/feffef/terrarium/issues/1652),
+  agents kept writing it across dozens of sessions.
+- It misses `Claude-Session`. That trailer has its own setting, and people
+  who turned off `Co-Authored-By` later found hundreds of `Claude-Session`
+  lines in their history ([anthropics/claude-code#77830](https://github.com/anthropics/claude-code/issues/77830)).
+- You find out too late: after the commit exists, often after it's pushed,
+  when the only fix is rewriting history.
+
+**What trailerlock adds:**
+
+1. **Enforcement.** The commit is refused before it exists, whatever the
+   model decided to write.
+2. **Every source, not just Claude.** Copilot, Cursor, Codex, commit templates
+   and copy-pasted text are caught too. A `CLAUDE.md` only speaks to Claude.
+3. **Teams.** Your `CLAUDE.md` is yours. A committed `.trailer-guard` plus a
+   required CI check apply to every contributor, including people who never
+   installed anything.
+4. **No bypass.** CI catches `--no-verify`, commits made in the GitHub web
+   editor, and rebased commits. It checks them against a policy that a pull
+   request can't loosen.
+5. **Precision.** "Block AI co-authors, keep human ones" is exact in a
+   policy file. A model can't apply that reliably from a sentence.
+
+The [Claude Code plugin](#claude-code-plugin) sets all of this up in one step,
+including the right `attribution` settings, so Claude and the hook don't work
+against each other.
 
 ## The policy file
 
@@ -42,6 +99,27 @@ Put `.trailer-guard` at the top of your repository and commit it:
 	ignore = Merge-Generated-By   # a commit carrying this trailer is exempt
 ```
 
+### Block only AI co-authors
+
+GitHub also uses `Co-authored-by:` for people who pair on a commit. To keep
+those and block only AI attribution, add a value to the pattern:
+
+```ini
+[policy]
+	version = 1
+	blocked = Co-Authored-By:*@anthropic.com*   # Claude Code's co-author line
+	blocked = Co-Authored-By:*Claude*
+	blocked = Claude-Session
+```
+
+`Co-authored-by: Jane Dev <jane@example.org>` passes, and
+`Co-Authored-By: Claude <noreply@anthropic.com>` is rejected. Add a pattern
+for each other tool you want to block. You can also turn it around: block every
+co-author and allow your own domain with
+`allowed = Co-Authored-By:*@example.org*`.
+
+### Format
+
 The format is git config syntax: `#` comments, one `key = value` per line, and
 repeat a key to add list items. It is read by **git itself**, with
 `git config --file` locally and `git config --blob` in CI. trailer-guard has no
@@ -53,7 +131,7 @@ two places.
 | `version` | yes | Policy format version. Must be `1`. A future trailer-guard that changes the meaning will bump it, and an older guard refuses a newer policy instead of guessing. |
 | `mode` | no | `reject` (default) fails the commit. `strip` removes the offending lines and lets the commit through. CI always rejects. |
 | `caseSensitive` | no | `false` (default) or `true`. Git treats trailer names case-insensitively. |
-| `blocked` | yes, 1+ | Trailer-name patterns that are not allowed. |
+| `blocked` | yes, 1+ | Patterns for trailers that are not allowed: a name, or `name:value` to match only some values. |
 | `allowed` | no | Patterns that are always fine, even if a `blocked` pattern matches. Combined with `blocked = *` this gives an allowlist. |
 | `ignore` | no | If a commit contains a trailer matching one of these, the whole commit is exempt. Meant for markers that bots add. Anyone can write such a trailer, so treat it as a deliberate escape hatch. |
 
@@ -65,11 +143,17 @@ The same rules apply in every consumer, because they all run the same script:
    letters, digits or `-`), optional spaces, then `:`. This is git's own
    trailer shape. Indented lines are continuations, not trailers, and lines
    inside sentences never match.
-2. A **pattern** is letters, digits, `-` and `*`. It must match the whole name:
-   `*-By` matches `Tested-By` but not `By-Line`.
-3. For each trailer line: `ignore` match → the commit is exempt; else `allowed`
+2. A **name pattern** is letters, digits, `-` and `*`. It must match the whole
+   name: `*-By` matches `Tested-By` but not `By-Line`.
+3. A **value pattern** comes after a `:`, as in `Co-Authored-By:*@anthropic.com*`.
+   It must match the whole value: the text after the trailer's `:`, with
+   surrounding blanks trimmed. In a value pattern, `*` matches anything,
+   spaces included. It may use letters, digits, `*` and `. @ _ + < > : / = -`.
+   Write `*` where the value has a space. A pattern with no value part
+   matches any value. Values follow `caseSensitive` like names do.
+4. For each trailer line: `ignore` match → the commit is exempt; else `allowed`
    match → fine; else `blocked` match → violation.
-4. Invalid policy (unknown key, bad pattern, missing version, a key set twice,
+5. Invalid policy (unknown key, bad pattern, missing version, a key set twice,
    syntax error) → **error, exit 2**. The commit is blocked and CI fails. A
    broken policy never silently passes.
 
@@ -165,6 +249,59 @@ the Action) never prompts, and `mode = strip` never needs to. This is a
 personal preference, not policy, so it isn't a `.trailer-guard` key: it
 doesn't change what is allowed, only how you're told.
 
+## Use with AI coding agents
+
+AI coding tools are the most common source of `Co-Authored-By` and session
+trailers, and they're also the ones making the commits. trailerlock
+gives them what they need to keep to the policy without a person stepping in.
+
+### Claude Code plugin
+
+This repository is a Claude Code plugin marketplace. Install it in a Claude Code session:
+
+```text
+/plugin marketplace add yashraghav25/trailerlock
+/plugin install trailerlock@trailerlock
+```
+
+Or from a shell:
+
+```sh
+claude plugin marketplace add yashraghav25/trailerlock
+claude plugin install trailerlock@trailerlock
+```
+
+Then ask Claude to "set up trailerlock in this repo", or run
+`/trailerlock:setup`. The plugin provides:
+
+| Part | What it does |
+|---|---|
+| `setup` skill | Agrees a policy with you, writes `.trailer-guard`, installs the hook (installer or pre-commit), adds the GitHub Actions check, and offers to turn off Claude Code's own trailers (`"attribution": {"commit": "", "sessionUrl": false}`). |
+| `commit-rules` skill | Loaded by Claude when it commits in a guarded repository: read the policy, pre-check the draft, fix rejections with `--fix`, and never bypass with `--no-verify` or by editing the policy. |
+| Session-start note | In a repository with a `.trailer-guard` file, tells Claude which trailers are blocked before it writes its first commit. Nothing is printed in other repositories. |
+
+The scripts ship inside the plugin, so nothing else needs downloading. The
+installed git hook is a copy and keeps working without the plugin.
+
+Both skills are plain `SKILL.md` files in [`skills/`](skills/). Other agents
+that read the Agent Skills format can use the same folder.
+
+### Any other agent
+
+Paste [`examples/AGENTS-snippet.md`](examples/AGENTS-snippet.md) into the file
+your agent reads (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`,
+a Cursor rule). It covers the same rules as the `commit-rules` skill.
+
+### Built for non-interactive use
+
+| Need | How |
+|---|---|
+| Check a draft before committing | `printf '%s\n' "$MSG" \| sh trailer-guard.sh -` (exit 0 passes, 1 lists offending lines) |
+| Fix a rejected commit without an editor | `sh trailer-guard.sh --fix "$(git rev-parse --git-dir)/COMMIT_EDITMSG" && git commit -F "$(git rev-parse --git-dir)/COMMIT_EDITMSG"`. The rejection message prints this command with the right path. |
+| Clean a message in a pipeline | `... \| sh trailer-guard.sh --fix -` prints the cleaned message |
+| Never hang on a prompt | The repair menu stays off when stderr isn't a terminal, when `CI` is set, and under Claude Code (`CLAUDECODE`). For other agents that run git in a pseudo-terminal, set `TRAILER_GUARD_INTERACTIVE=false`. |
+| Machine-checkable outcome | Exit codes: 0 allowed, 1 blocked, 2 policy or usage error |
+
 ## Install
 
 Pick the option that fits. They can be combined, and all of them read the
@@ -176,8 +313,8 @@ Add to `.pre-commit-config.yaml` in your repository:
 
 ```yaml
 repos:
-  - repo: https://github.com/yashraghav25/commit-trailer-guard
-    rev: v1.1.0
+  - repo: https://github.com/yashraghav25/trailerlock
+    rev: v1.3.0
     hooks:
       - id: trailer-guard
 ```
@@ -193,15 +330,15 @@ Configure it with `.trailer-guard`, not `args:`, so the hook and CI read the sam
 ### 2. Installer script (no extra tools)
 
 ```sh
-git clone https://github.com/yashraghav25/commit-trailer-guard
-sh commit-trailer-guard/install.sh --repo path/to/your/repo   # one repository
-sh commit-trailer-guard/install.sh --global                   # every repository on this machine
+git clone https://github.com/yashraghav25/trailerlock
+sh trailerlock/install.sh --repo path/to/your/repo   # one repository
+sh trailerlock/install.sh --global                   # every repository on this machine
 ```
 
 On Windows you can use PowerShell instead. The wrapper finds Git's `sh` for you:
 
 ```powershell
-.\commit-trailer-guard\install.ps1 --global
+.\trailerlock\install.ps1 --global
 ```
 
 What the installer does:
@@ -226,10 +363,10 @@ What the installer does:
 
 Local hooks can be skipped (`git commit --no-verify`), deleted, or never
 installed. To actually block such commits from reaching your main branch, add
-`.github/workflows/commit-trailer-guard.yml`:
+`.github/workflows/trailerlock.yml`:
 
 ```yaml
-name: commit-trailer-guard
+name: trailerlock
 on:
   pull_request:
   push:
@@ -241,7 +378,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: yashraghav25/commit-trailer-guard@v1
+      - uses: yashraghav25/trailerlock@v1
         # with:
         #   policy-ref: ${{ github.sha }}   # use the PR's own policy (not recommended)
 ```
@@ -267,9 +404,35 @@ sh hooks/check-range.sh "$BASE_SHA" "$HEAD_SHA"
 | Cherry-pick or rebase of commits that already have the trailer | **not run** (git skips `commit-msg` there) | blocked |
 
 If the lines come from an AI coding tool, also turn the attribution off at the
-source. Claude Code, for example, has an attribution setting in its
-`settings.json`; see the Claude Code settings documentation. The hook then
-catches anything that still gets through.
+source. Otherwise the tool keeps writing trailers that the hook keeps
+rejecting. In Claude Code, two separate settings control its two trailers:
+
+```json
+{ "attribution": { "commit": "", "sessionUrl": false } }
+```
+
+`"commit": ""` removes `Co-Authored-By`. `"sessionUrl": false` removes the
+`Claude-Session` trailer that cloud and Remote Control sessions add, which
+`"commit": ""` alone doesn't. See
+[`attribution` in the Claude Code settings reference](https://code.claude.com/docs/en/settings-reference#attribution).
+The hook then catches anything that still gets through.
+
+## Changes in 1.3
+
+- **Renamed** from commit-trailer-guard to trailerlock. The file and setting
+  names stay the same (`.trailer-guard`, `trailerguard.*`, `TRAILER_GUARD_*`,
+  the `trailer-guard` pre-commit hook id and `hooks/trailer-guard.sh`), so
+  existing setups keep working. Global installs keep their folder,
+  `~/.config/commit-trailer-guard/hooks`.
+- **New:** Claude Code plugin and marketplace (`setup` and `commit-rules`
+  skills, plus a session-start note about the repository's policy).
+- **New:** `--fix` removes blocked lines without prompting, and `-` reads the
+  message from stdin. The rejection message now includes the no-editor fix command.
+- **New:** value patterns (`Co-Authored-By:*@anthropic.com*`), so a policy
+  can block AI co-authors and keep human ones.
+- **New:** `AGENTS.md` snippet for other AI coding tools.
+- **Changed:** in `auto` mode, the repair menu also stays off when `CI` or
+  `CLAUDECODE` is set.
 
 ## Changes in 1.2
 
@@ -305,13 +468,16 @@ CI runs them on Linux, macOS and Windows.
    `language: script`). On Windows, git doesn't record this on its own:
 
    ```sh
-   git add --chmod=+x hooks/trailer-guard.sh hooks/check-range.sh install.sh tests/run.sh
+   git add --chmod=+x hooks/trailer-guard.sh hooks/check-range.sh install.sh tests/run.sh scripts/session-context.sh
    ```
 
-2. Tag the release and move the major tag used by `uses: ...@v1`:
+2. Bump `version` in `.claude-plugin/plugin.json`. Plugin users stay on the
+   version it names until it changes. Check with `claude plugin validate .`.
+
+3. Tag the release and move the major tag used by `uses: ...@v1`:
 
    ```sh
-   git tag v1.1.0 && git tag -f v1 && git push origin v1.1.0 && git push -f origin v1
+   git tag v1.3.0 && git tag -f v1 && git push origin v1.3.0 && git push -f origin v1
    ```
 
 ## License

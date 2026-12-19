@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install commit-trailer-guard as a plain git hook (no pre-commit framework needed).
+# Install trailerlock as a plain git hook (no pre-commit framework needed).
 #
 #   sh install.sh                    install into the git repo in the current folder
 #   sh install.sh --repo PATH        install into the git repo at PATH
@@ -13,6 +13,8 @@
 
 set -eu
 
+# These three keep the project's old name: existing installs are recognised,
+# upgraded and uninstalled by them.
 MARKER="managed by commit-trailer-guard"
 GLOBAL_CFG="~/.config/commit-trailer-guard/hooks"   # stored literally; git expands ~
 GLOBAL_DIR="$HOME/.config/commit-trailer-guard/hooks"
@@ -24,8 +26,8 @@ post-rewrite pre-auto-gc"
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
 GUARD="$SRC_DIR/hooks/trailer-guard.sh"
 
-say() { printf 'commit-trailer-guard: %s\n' "$1"; }
-die() { printf 'commit-trailer-guard: error: %s\n' "$1" >&2; exit 1; }
+say() { printf 'trailerlock: %s\n' "$1"; }
+die() { printf 'trailerlock: error: %s\n' "$1" >&2; exit 1; }
 
 usage() {
     sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
