@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "trailerlock",
-      "source": "./",
+      "source": "./plugin",
       "description": "Keep Co-Authored-By, Claude-Session and other unwanted trailers out of commit messages, locally and in CI."
     }
   ]

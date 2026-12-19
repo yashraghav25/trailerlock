@@ -1,6 +1,6 @@
 <div align="center">
 
-![trailerlock logo: a padlock whose keyhole is a git commit](assets/logo.svg)
+![trailerlock logo: a padlock whose keyhole is a git commit](plugin/logo.svg)
 
 </div>
 
@@ -278,28 +278,30 @@ Then ask Claude to "set up trailerlock in this repo", or run
 
 | Part | What it does |
 |---|---|
-| `setup` skill | Agrees a policy with you, writes `.trailer-guard`, installs the hook (installer or pre-commit), adds the GitHub Actions check, and offers to turn off Claude Code's own trailers (`"attribution": {"commit": "", "sessionUrl": false}`). |
-| `commit-rules` skill | Loaded by Claude when it commits in a guarded repository: read the policy, pre-check the draft, fix rejections with `--fix`, and never bypass with `--no-verify` or by editing the policy. |
-| Session-start note | In a repository with a `.trailer-guard` file, tells Claude which trailers are blocked before it writes its first commit. Nothing is printed in other repositories. |
+| `setup` skill | Agrees a policy with you, writes `.trailer-guard`, installs the hook (pre-commit, or this repository's installer at a release tag), adds the GitHub Actions check, adds a short section to the repository's `AGENTS.md` or `CLAUDE.md` so every AI tool knows the policy, and offers to turn off Claude Code's own trailers (`"attribution": {"commit": "", "sessionUrl": false}`). |
+| `commit-rules` skill | Loaded by Claude when it commits in a guarded repository: read the policy, pre-check the draft, fix rejections, and never bypass with `--no-verify` or by editing the policy. |
 
-The scripts ship inside the plugin, so nothing else needs downloading. The
-installed git hook is a copy and keeps working without the plugin.
+The plugin is skills only: two Markdown files, a manifest and the logo, in
+[`plugin/`](plugin/). It has no hooks and ships no scripts, so the Claude
+plugin directory can list it. The git hook comes from this repository: the
+setup skill installs it through pre-commit, or downloads the release tag and
+runs `install.sh`, after you agree. The installed hook is a copy and keeps
+working without the plugin.
 
-Both skills are plain `SKILL.md` files in [`skills/`](skills/). Other agents
-that read the Agent Skills format can use the same folder.
+Other agents that read the Agent Skills format can use the same
+[`plugin/skills/`](plugin/skills/) folder.
 
 ### What the plugin runs, reads and writes
 
-The plugin makes no network requests, collects no data, and sends nothing
-anywhere. Everything it runs is readable POSIX shell in this repository; it
-installs no packages and ships no compiled code.
+The plugin collects no data and sends nothing anywhere. It runs nothing on
+its own: the skills only guide Claude, and Claude shows you each command that
+installs something before it runs it.
 
 | When | What runs | What it reads | What it writes |
 |---|---|---|---|
-| Start of every Claude Code session | `scripts/session-context.sh` | The session's git repository: `git rev-parse`, and `.trailer-guard` through `hooks/trailer-guard.sh --validate` | Nothing. In a repository with a `.trailer-guard` file it prints the blocked trailer names into Claude's context. Elsewhere it prints nothing. |
-| You ask Claude to set up trailerlock, or run `/trailerlock:setup` | The commands in [`skills/setup/SKILL.md`](skills/setup/SKILL.md), each shown to you for approval | The repository's existing hooks, policy and git config | `.trailer-guard`, the hook in `.git/hooks/` (an existing `commit-msg` hook is kept as `commit-msg.local`), and optionally `.pre-commit-config.yaml` and `.github/workflows/trailerlock.yml`. Only if you choose: `~/.config/commit-trailer-guard/hooks` plus a global `core.hooksPath`, and the `attribution` keys in `.claude/settings.json` or `~/.claude/settings.json` |
-| Claude commits in a guarded repository | `hooks/trailer-guard.sh --validate`, a draft check on stdin, or `--fix` | The policy and the commit message | Only `--fix`, which removes blocked lines from the saved message (`.git/COMMIT_EDITMSG`) |
-| Every `git commit`, once the hook is installed | `hooks/trailer-guard.sh` | The commit message file, `.trailer-guard`, git config; `/dev/tty` only for the repair menu | The commit message, only in `strip` mode or when you pick a repair option |
+| You ask Claude to set up trailerlock, or run `/trailerlock:setup` | The steps in [`plugin/skills/setup/SKILL.md`](plugin/skills/setup/SKILL.md). Network: either pre-commit fetches this repository at the pinned tag, or `git clone` downloads the release tag into a temporary folder, which is deleted after `install.sh` runs. | The repository's existing hooks, policy, instruction files and git config | `.trailer-guard`, the hook in `.git/hooks/` (an existing `commit-msg` hook is kept as `commit-msg.local`), and optionally `.pre-commit-config.yaml`, `.github/workflows/trailerlock.yml` and a section in `AGENTS.md` or `CLAUDE.md`. Only if you choose: `~/.config/commit-trailer-guard/hooks` plus a global `core.hooksPath`, and the `attribution` keys in `.claude/settings.json` or `~/.claude/settings.json` |
+| Claude commits in a guarded repository | `git config --file .trailer-guard --list`, and the installed hook's draft check or `--fix` | The policy and the commit message | Only `--fix`, which removes blocked lines from the saved message (`.git/COMMIT_EDITMSG`) |
+| Every `git commit`, once the hook is installed | `hooks/trailer-guard.sh`, as installed | The commit message file, `.trailer-guard`, git config; `/dev/tty` only for the repair menu | The commit message, only in `strip` mode or when you pick a repair option |
 
 ### Any other agent
 
@@ -329,7 +331,7 @@ Add to `.pre-commit-config.yaml` in your repository:
 ```yaml
 repos:
   - repo: https://github.com/yashraghav25/trailerlock
-    rev: v1.3.0
+    rev: v1.4.0
     hooks:
       - id: trailer-guard
 ```
@@ -432,6 +434,16 @@ rejecting. In Claude Code, two separate settings control its two trailers:
 [`attribution` in the Claude Code settings reference](https://code.claude.com/docs/en/settings-reference#attribution).
 The hook then catches anything that still gets through.
 
+## Changes in 1.4
+
+- **Changed:** the Claude Code plugin is now skills only and lives in
+  `plugin/`, so the Claude plugin directory can list it. The session-start
+  hook is gone. Instead, the setup skill adds a short section to the
+  repository's `AGENTS.md` or `CLAUDE.md`, which every AI tool reads. The
+  setup skill now installs the git hook through pre-commit, or from this
+  repository's release tag, instead of from scripts bundled in the plugin.
+- The git hook, installer, Action and policy format are unchanged.
+
 ## Changes in 1.3
 
 - **Renamed** from commit-trailer-guard to trailerlock. The file and setting
@@ -483,16 +495,22 @@ CI runs them on Linux, macOS and Windows.
    `language: script`). On Windows, git doesn't record this on its own:
 
    ```sh
-   git add --chmod=+x hooks/trailer-guard.sh hooks/check-range.sh install.sh tests/run.sh scripts/session-context.sh
+   git add --chmod=+x hooks/trailer-guard.sh hooks/check-range.sh install.sh tests/run.sh
    ```
 
-2. Bump `version` in `.claude-plugin/plugin.json`. Plugin users stay on the
-   version it names until it changes. Check with `claude plugin validate .`.
+2. Bump `version` in `plugin/.claude-plugin/plugin.json`. Plugin users stay on
+   the version it names until it changes. Update the release tag the setup
+   skill and examples pin (`v1.4.0` in `plugin/skills/setup/SKILL.md`,
+   `examples/pre-commit-config.yaml` and this README) to the new one. Check
+   with `claude plugin validate .` and `claude plugin validate plugin`.
 
-3. Tag the release and move the major tag used by `uses: ...@v1`:
+3. Keep `plugin/` to Markdown, JSON and images. The Claude plugin directory
+   refuses scripts and hooks from organizations that aren't Verified.
+
+4. Tag the release and move the major tag used by `uses: ...@v1`:
 
    ```sh
-   git tag v1.3.0 && git tag -f v1 && git push origin v1.3.0 && git push -f origin v1
+   git tag v1.4.0 && git tag -f v1 && git push origin v1.4.0 && git push -f origin v1
    ```
 
 ## License
